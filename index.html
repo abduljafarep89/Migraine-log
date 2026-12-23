@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MigraineLog — Trigger & Relief Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./favicon.ico" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img src="./icons/icon-192.png" alt="MigraineLog Icon" />
+      <div>
+        <h1>MigraineLog</h1>
+        <span>Private Offline Tracker</span>
+      </div>
+    </div>
+    <button id="themeToggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">☀️</button>
+  </header>
+
+  <main>
+    <!-- DASHBOARD VIEW -->
+    <section id="view-dashboard" class="view active">
+      <div class="seg-row" id="rangeFilter">
+        <button class="seg-btn active" data-range="30">30 Days</button>
+        <button class="seg-btn" data-range="90">90 Days</button>
+        <button class="seg-btn" data-range="365">1 Year</button>
+        <button class="seg-btn" data-range="all">All Time</button>
+      </div>
+
+      <div id="medOveruseAlert" class="alert-box" style="display:none;"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Attacks</div>
+          <div class="kpi-value" id="kpiTotal">0</div>
+          <div class="kpi-sub" id="kpiFreqSub">In selected range</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Pain</div>
+          <div class="kpi-value" id="kpiPain">—</div>
+          <div class="kpi-sub">Scale 1 to 10</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Duration</div>
+          <div class="kpi-value" id="kpiDuration">—</div>
+          <div class="kpi-sub">Hours per episode</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Med Days (30d)</div>
+          <div class="kpi-value" id="kpiMedDays">0</div>
+          <div class="kpi-sub">Painkiller / Rx days</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Monthly Trend
+          <span class="card-subtitle">Last 6 months</span>
+        </div>
+        <div id="monthlyChart" class="monthly-chart"></div>
+        <div class="legend">
+          <span><i class="legend-dot" style="background:var(--accent)"></i>Attacks</span>
+          <span><i class="legend-dot" style="background:var(--warning)"></i>Med Days</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Top Triggers (Past 24h)
+          <span class="card-subtitle">% of episodes</span>
+        </div>
+        <div id="triggerChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          What Helps Most
+          <span class="card-subtitle">Complete or partial relief rate</span>
+        </div>
+        <div id="reliefChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Time-of-Day Pattern
+          <span class="card-subtitle">When attacks start</span>
+        </div>
+        <div id="timeChart"></div>
+      </div>
+    </section>
+
+    <!-- LOG ENTRY VIEW -->
+    <section id="view-log" class="view">
+      <div class="card">
+        <div class="card-title">
+          <span id="formHeading">Log Migraine Episode</span>
+          <button type="button" id="cancelEditBtn" class="btn btn-secondary btn-sm" style="display:none;">Cancel Edit</button>
+        </div>
+
+        <form id="migraineForm">
+          <input type="hidden" id="editId" />
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="entryDate">Date</label>
+              <input type="date" id="entryDate" required />
+            </div>
+            <div class="form-group">
+              <label for="entryTime">Start Time</label>
+              <input type="time" id="entryTime" required />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="durationHrs">Duration (hours)</label>
+              <input type="number" id="durationHrs" min="0" max="120" step="0.5" placeholder="e.g. 4" />
+            </div>
+            <div class="form-group">
+              <label for="painSide">Location / Side</label>
+              <select id="painSide">
+                <option value="Right Temple">Right Temple</option>
+                <option value="Left Temple">Left Temple</option>
+                <option value="Both Sides">Both Sides</option>
+                <option value="Forehead / Eyes">Forehead / Behind Eyes</option>
+                <option value="Back of Head / Neck">Back of Head / Neck</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="pain-header">
+              <label for="painLevel" style="margin:0;">Pain Severity</label>
+              <span id="painBadge" class="pain-badge">5 / 10 — Moderate</span>
+            </div>
+            <input type="range" id="painLevel" min="1" max="10" value="5" />
+          </div>
+
+          <div class="form-group">
+            <label>Key Symptoms</label>
+            <div class="chip-group" id="symptomChips"></div>
+          </div>
+
+          <div class="form-group">
+            <label>Possible Triggers (Past 24 hrs)</label>
+            <div class="chip-group" id="triggerChips"></div>
+            <div class="custom-add-row">
+              <input type="text" id="customTriggerInput" placeholder="Add custom trigger..." />
+              <button type="button" id="addCustomTriggerBtn" class="btn btn-secondary btn-sm">+ Add</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>What I Took / Did</label>
+            <div class="chip-group" id="reliefChips"></div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="medTaken">Used Painkiller / Rx Med?</label>
+              <select id="medTaken">
+                <option value="no">No</option>
+                <option value="yes">Yes (OTC / Rx)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="medName">Medication & Time (optional)</label>
+              <input type="text" id="medName" placeholder="e.g. Paracetamol 6 PM" />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="reliefResult">Result</label>
+              <select id="reliefResult">
+                <option value="Helped Completely">Helped Completely</option>
+                <option value="Partial Relief">Partial Relief</option>
+                <option value="No Relief">No Relief</option>
+                <option value="Ongoing">Still Ongoing</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="reliefTime">Time to Relief (hrs)</label>
+              <input type="number" id="reliefTime" min="0" max="48" step="0.5" placeholder="e.g. 1.5" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="entryNotes">Notes</label>
+            <textarea id="entryNotes" placeholder="Anything else worth noting (e.g. glare on highway, skipped lunch)..."></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="saveBtn">Save Episode</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- HISTORY VIEW -->
+    <section id="view-history" class="view">
+      <div class="card">
+        <div class="form-grid">
+          <div class="form-group" style="margin-bottom:0;">
+            <input type="text" id="searchHistory" placeholder="Search triggers, notes, meds..." />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <select id="filterSeverity">
+              <option value="all">All Severities</option>
+              <option value="mild">Mild (1–3)</option>
+              <option value="moderate">Moderate (4–6)</option>
+              <option value="severe">Severe (7–10)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div id="historyList"></div>
+    </section>
+
+    <!-- DATA & DOCTOR SUMMARY VIEW -->
+    <section id="view-data" class="view">
+      <div class="card">
+        <div class="card-title">Doctor Visit Summary</div>
+        <p class="card-subtitle" style="margin:0 0 10px;">Auto-generated summary of your last 90 days ready to copy or share at a consultation.</p>
+        <pre id="doctorSummary" class="summary-pre"></pre>
+        <div style="margin-top:10px;">
+          <button id="copySummaryBtn" class="btn btn-primary">Copy Summary Text</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Backup & Export</div>
+        <p class="card-subtitle" style="margin:0 0 12px;">All data stays 100% on your device (localStorage). Export anytime to Excel/CSV or JSON backup.</p>
+        <div class="btn-row">
+          <button id="exportCsvBtn" class="btn btn-secondary">Export CSV (Excel)</button>
+          <button id="exportJsonBtn" class="btn btn-secondary">Backup JSON</button>
+        </div>
+        <div style="margin-top:10px;">
+          <label for="importJsonInput" class="btn btn-secondary" style="cursor:pointer;">Restore from JSON Backup</label>
+          <input type="file" id="importJsonInput" accept=".json" style="display:none;" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Demo & Reset</div>
+        <div class="btn-row">
+          <button id="loadSampleBtn" class="btn btn-secondary">Load Sample Data</button>
+          <button id="clearDataBtn" class="btn btn-danger">Clear All Data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-view="dashboard">
+      <span class="nav-icon">📊</span>
+      <span>Dashboard</span>
+    </button>
+    <button class="nav-item" data-view="log">
+      <span class="nav-icon">➕</span>
+      <span>Log</span>
+    </button>
+    <button class="nav-item" data-view="history">
+      <span class="nav-icon">📋</span>
+      <span>History</span>
+    </button>
+    <button class="nav-item" data-view="data">
+      <span class="nav-icon">⚙️</span>
+      <span>Data</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
