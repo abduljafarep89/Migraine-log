@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>MigraineLog — Trigger & Relief Tracker</title>
+  <title>MigraineLog — Trigger, Sinus & Routine Tracker</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./favicon.ico" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -18,7 +18,7 @@
       <img src="./icons/icon-192.png" alt="MigraineLog Icon" />
       <div>
         <h1>MigraineLog</h1>
-        <span>Private Offline Tracker</span>
+        <span>Migraine, Sinus & Prevention</span>
       </div>
     </div>
     <button id="themeToggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">☀️</button>
@@ -40,7 +40,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Attacks</div>
           <div class="kpi-value" id="kpiTotal">0</div>
-          <div class="kpi-sub" id="kpiFreqSub">In selected range</div>
+          <div class="kpi-sub" id="kpiFreqSub">Last 30 days</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Avg Pain</div>
@@ -48,9 +48,9 @@
           <div class="kpi-sub">Scale 1 to 10</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Avg Duration</div>
-          <div class="kpi-value" id="kpiDuration">—</div>
-          <div class="kpi-sub">Hours per episode</div>
+          <div class="kpi-label">Nasal-Linked</div>
+          <div class="kpi-value" id="kpiNasalPct">—</div>
+          <div class="kpi-sub">With nose block</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Med Days (30d)</div>
@@ -69,6 +69,14 @@
           <span><i class="legend-dot" style="background:var(--accent)"></i>Attacks</span>
           <span><i class="legend-dot" style="background:var(--warning)"></i>Med Days</span>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Nasal & Sinus Patterns
+          <span class="card-subtitle">Blockage side & mucus type</span>
+        </div>
+        <div id="nasalChart"></div>
       </div>
 
       <div class="card">
@@ -124,12 +132,13 @@
               <input type="number" id="durationHrs" min="0" max="120" step="0.5" placeholder="e.g. 4" />
             </div>
             <div class="form-group">
-              <label for="painSide">Location / Side</label>
+              <label for="painSide">Pain Location</label>
               <select id="painSide">
                 <option value="Right Temple">Right Temple</option>
                 <option value="Left Temple">Left Temple</option>
                 <option value="Both Sides">Both Sides</option>
                 <option value="Forehead / Eyes">Forehead / Behind Eyes</option>
+                <option value="Cheeks / Sinus Pressure">Cheeks / Sinus Pressure</option>
                 <option value="Back of Head / Neck">Back of Head / Neck</option>
               </select>
             </div>
@@ -147,6 +156,49 @@
             <label>Key Symptoms</label>
             <div class="chip-group" id="symptomChips"></div>
           </div>
+
+          <!-- NASAL & SINUS OBSERVATION SECTION -->
+          <div class="section-divider">👃 Nasal Blockage & Sinus Observations</div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="nasalSide">Blocked Side</label>
+              <select id="nasalSide">
+                <option value="None">None (Clear)</option>
+                <option value="Switching / Alternating">Switching / Alternating</option>
+                <option value="Left Blocked">Left Blocked</option>
+                <option value="Right Blocked">Right Blocked</option>
+                <option value="Both Blocked">Both Sides Blocked</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="nasalTiming">When It Blocks</label>
+              <select id="nasalTiming">
+                <option value="N/A">N/A</option>
+                <option value="Lying Down / Night">Lying Down / Night</option>
+                <option value="Morning (Clears When Up)">Morning (Clears When Up)</option>
+                <option value="Daytime / AC / Dust">Daytime / AC / Dust</option>
+                <option value="All Day">All Day</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="mucusType">Mucus Observation</label>
+            <select id="mucusType">
+              <option value="None / Dry">None / Dry</option>
+              <option value="Clear & Watery">Clear & Watery</option>
+              <option value="Thick / Yellow-Green">Thick / Yellow-Green</option>
+              <option value="Post-Nasal Drip (Throat)">Post-Nasal Drip (Back of Throat)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Sinus & Allergy Clues</label>
+            <div class="chip-group" id="nasalClueChips"></div>
+          </div>
+
+          <div class="section-divider">⚡ Triggers & Relief</div>
 
           <div class="form-group">
             <label>Possible Triggers (Past 24 hrs)</label>
@@ -194,11 +246,41 @@
 
           <div class="form-group">
             <label for="entryNotes">Notes</label>
-            <textarea id="entryNotes" placeholder="Anything else worth noting (e.g. glare on highway, skipped lunch)..."></textarea>
+            <textarea id="entryNotes" placeholder="e.g. Right side blocked at night, switched to left in morning..."></textarea>
           </div>
 
           <button type="submit" class="btn btn-primary" id="saveBtn">Save Episode</button>
         </form>
+      </div>
+    </section>
+
+    <!-- ROUTINE PREVENTION CHECKS VIEW -->
+    <section id="view-routine" class="view">
+      <div class="card">
+        <div class="card-title">
+          Today's Prevention Routine
+          <span class="card-subtitle" id="routineDateLabel">Today</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar-lg"><div id="routineProgressFill" class="progress-fill-lg" style="width:0%"></div></div>
+          <strong id="routineProgressText" style="font-size:0.85rem;color:var(--success);">0%</strong>
+        </div>
+        <div id="routineStreakText" class="card-subtitle">Tap items as you complete them today. Resets automatically each day.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">☀️ Daily Baseline Checks</div>
+        <div id="routineDailyList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">👃 Nasal & Sleep Care</div>
+        <div id="routineNasalList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🚗 Sun & Long-Drive Protocol</div>
+        <div id="routineDriveList"></div>
       </div>
     </section>
 
@@ -207,7 +289,7 @@
       <div class="card">
         <div class="form-grid">
           <div class="form-group" style="margin-bottom:0;">
-            <input type="text" id="searchHistory" placeholder="Search triggers, notes, meds..." />
+            <input type="text" id="searchHistory" placeholder="Search triggers, nasal, notes..." />
           </div>
           <div class="form-group" style="margin-bottom:0;">
             <select id="filterSeverity">
@@ -225,8 +307,8 @@
     <!-- DATA & DOCTOR SUMMARY VIEW -->
     <section id="view-data" class="view">
       <div class="card">
-        <div class="card-title">Doctor Visit Summary</div>
-        <p class="card-subtitle" style="margin:0 0 10px;">Auto-generated summary of your last 90 days ready to copy or share at a consultation.</p>
+        <div class="card-title">Doctor / ENT Visit Summary</div>
+        <p class="card-subtitle" style="margin:0 0 10px;">Auto-generated 90-day summary including nasal blockage & mucus patterns, ready to copy or show at a consultation.</p>
         <pre id="doctorSummary" class="summary-pre"></pre>
         <div style="margin-top:10px;">
           <button id="copySummaryBtn" class="btn btn-primary">Copy Summary Text</button>
@@ -264,6 +346,10 @@
     <button class="nav-item" data-view="log">
       <span class="nav-icon">➕</span>
       <span>Log</span>
+    </button>
+    <button class="nav-item" data-view="routine">
+      <span class="nav-icon">✅</span>
+      <span>Routine</span>
     </button>
     <button class="nav-item" data-view="history">
       <span class="nav-icon">📋</span>

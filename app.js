@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'migrainelog_entries_v1';
+const ROUTINE_KEY = 'migrainelog_routine_v1';
 const THEME_KEY = 'migrainelog_theme_v1';
 
 const DEFAULT_SYMPTOMS = [
@@ -6,33 +7,73 @@ const DEFAULT_SYMPTOMS = [
   'Nausea', 'Neck Stiffness', 'Visual Aura', 'Dizziness', 'Eye Strain'
 ];
 
+const DEFAULT_NASAL_CLUES = [
+  'Worse Bending Forward', 'Sneezing / Itchy Nose', 'Dry Mouth on Waking',
+  'Snoring', 'Clears After Steam/Saline', 'Clears Once Upright', 'Reduced Smell'
+];
+
 const DEFAULT_TRIGGERS = [
-  'Sun / Glare', 'Long Drive', 'Dehydration', 'Skipped Meal',
+  'Nasal Blockage', 'Sun / Glare', 'Long Drive', 'Dehydration', 'Skipped Meal',
   'Poor Sleep', 'Stress / Let-down', 'Screen Time', 'Caffeine Shift',
-  'Heat / Weather', 'Neck Tension'
+  'Heat / Weather', 'Dust / AC Air', 'Neck Tension'
 ];
 
 const DEFAULT_RELIEF = [
-  'Dark Quiet Room', 'Cold Compress', 'ORS / Electrolytes',
+  'Dark Quiet Room', 'Cold Compress', 'ORS / Electrolytes', 'Saline Rinse / Steam',
   'Water', 'Sleep / Nap', 'Painkiller (OTC)', 'Prescription Med', 'Neck Stretch'
 ];
 
+const ROUTINE_ITEMS = {
+  daily: [
+    { id: 'd_water', title: 'Hydration Baseline (2–2.5L water)', desc: 'Sip steadily through the day; add ORS on hot or tiring days.' },
+    { id: 'd_meals', title: 'No Skipped Meals', desc: 'Keep blood sugar steady with timely breakfast and lunch.' },
+    { id: 'd_caffeine', title: 'Steady Caffeine Timing', desc: 'Avoid sudden withdrawal or late-day overload.' },
+    { id: 'd_screen', title: '20-20-20 Eye & Neck Breaks', desc: 'Relax shoulders and look away from screens periodically.' }
+  ],
+  nasal: [
+    { id: 'n_saline', title: 'Evening Saline Spray / Rinse', desc: 'Clears dust & calms nasal swelling (use distilled/boiled water for rinses).' },
+    { id: 'n_pillow', title: 'Slight Head Elevation for Sleep', desc: 'Reduces overnight blood pooling and switching nasal blockage.' },
+    { id: 'n_bedding', title: 'Dust & AC Check', desc: 'Clean AC vents/pillow covers; avoid cold draft directly on face.' },
+    { id: 'n_spray_limit', title: 'No OTC Decongestant >3 Days', desc: 'Avoid rebound congestion from sprays like oxymetazoline.' }
+  ],
+  drive: [
+    { id: 'r_sunglasses', title: 'Polarized Sunglasses Ready', desc: 'Blocks harsh road and dashboard glare on sunny drives.' },
+    { id: 'r_bottle', title: 'Water / ORS Packed Before Leaving', desc: 'Hydrate before departure and sip along the route.' },
+    { id: 'r_breaks', title: '5-Min Stretch Every 90–120 Min', desc: 'Roll shoulders, stretch neck, and rest eyes from highway focus.' }
+  ]
+};
+
 let entries = loadEntries();
+let routineState = loadRoutine();
 let customTriggers = [];
 let activeRange = '30';
 
 // --- Storage Helpers ---
+function todayKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 function loadEntries() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 function saveEntries() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+
+function loadRoutine() {
+  try {
+    const raw = localStorage.getItem(ROUTINE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+function saveRoutine() {
+  localStorage.setItem(ROUTINE_KEY, JSON.stringify(routineState));
 }
 
 function showToast(msg) {
@@ -75,18 +116,19 @@ function switchView(viewName) {
   window.scrollTo(0, 0);
 
   if (viewName === 'dashboard') renderDashboard();
+  if (viewName === 'routine') renderRoutine();
   if (viewName === 'history') renderHistory();
   if (viewName === 'data') renderDoctorSummary();
 }
 
 // --- Chips & Form ---
-function renderChips(containerId, items, selectedList = []) {
+function renderChips(containerId, items, selectedList = [], extraClass = '') {
   const container = document.getElementById(containerId);
   container.innerHTML = '';
   items.forEach((item) => {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'chip' + (selectedList.includes(item) ? ' selected' : '');
+    chip.className = `chip ${extraClass}` + (selectedList.includes(item) ? ' selected' : '');
     chip.textContent = item;
     chip.addEventListener('click', () => chip.classList.toggle('selected'));
     container.appendChild(chip);
@@ -100,18 +142,9 @@ function getSelectedChips(containerId) {
 function updatePainBadge(val) {
   const badge = document.getElementById('painBadge');
   const num = Number(val);
-  let label = 'Mild';
-  let bg = 'rgba(52, 211, 153, 0.2)';
-  let color = '#34d399';
-  if (num >= 4 && num <= 6) {
-    label = 'Moderate';
-    bg = 'rgba(251, 191, 36, 0.2)';
-    color = '#fbbf24';
-  } else if (num >= 7) {
-    label = 'Severe';
-    bg = 'rgba(248, 113, 113, 0.2)';
-    color = '#f87171';
-  }
+  let label = 'Mild', bg = 'rgba(52, 211, 153, 0.2)', color = '#34d399';
+  if (num >= 4 && num <= 6) { label = 'Moderate'; bg = 'rgba(251, 191, 36, 0.2)'; color = '#fbbf24'; }
+  else if (num >= 7) { label = 'Severe'; bg = 'rgba(248, 113, 113, 0.2)'; color = '#f87171'; }
   badge.textContent = `${num} / 10 — ${label}`;
   badge.style.background = bg;
   badge.style.color = color;
@@ -126,33 +159,26 @@ function resetForm() {
   document.getElementById('cancelEditBtn').style.display = 'none';
 
   const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const min = String(now.getMinutes()).padStart(2, '0');
-  document.getElementById('entryDate').value = `${yyyy}-${mm}-${dd}`;
-  document.getElementById('entryTime').value = `${hh}:${min}`;
+  document.getElementById('entryDate').value = todayKey();
+  document.getElementById('entryTime').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   document.getElementById('painLevel').value = 5;
   updatePainBadge(5);
 
   renderChips('symptomChips', DEFAULT_SYMPTOMS);
+  renderChips('nasalClueChips', DEFAULT_NASAL_CLUES, [], 'nasal-chip');
   renderChips('triggerChips', [...DEFAULT_TRIGGERS, ...customTriggers]);
   renderChips('reliefChips', DEFAULT_RELIEF);
 }
 
 function initForm() {
   resetForm();
-
   document.getElementById('painLevel').addEventListener('input', (e) => updatePainBadge(e.target.value));
 
   document.getElementById('addCustomTriggerBtn').addEventListener('click', () => {
     const input = document.getElementById('customTriggerInput');
     const val = input.value.trim();
     if (!val) return;
-    if (!DEFAULT_TRIGGERS.includes(val) && !customTriggers.includes(val)) {
-      customTriggers.push(val);
-    }
+    if (!DEFAULT_TRIGGERS.includes(val) && !customTriggers.includes(val)) customTriggers.push(val);
     const current = getSelectedChips('triggerChips');
     if (!current.includes(val)) current.push(val);
     renderChips('triggerChips', [...DEFAULT_TRIGGERS, ...customTriggers], current);
@@ -169,8 +195,12 @@ function initForm() {
     const editId = document.getElementById('editId').value;
     const reliefActions = getSelectedChips('reliefChips');
     let medTaken = document.getElementById('medTaken').value === 'yes';
-    if (reliefActions.includes('Painkiller (OTC)') || reliefActions.includes('Prescription Med')) {
-      medTaken = true;
+    if (reliefActions.includes('Painkiller (OTC)') || reliefActions.includes('Prescription Med')) medTaken = true;
+
+    const nasalSide = document.getElementById('nasalSide').value;
+    const triggers = getSelectedChips('triggerChips');
+    if (nasalSide !== 'None' && !triggers.includes('Nasal Blockage')) {
+      triggers.push('Nasal Blockage');
     }
 
     const record = {
@@ -181,7 +211,11 @@ function initForm() {
       pain: parseInt(document.getElementById('painLevel').value, 10),
       side: document.getElementById('painSide').value,
       symptoms: getSelectedChips('symptomChips'),
-      triggers: getSelectedChips('triggerChips'),
+      nasalSide,
+      nasalTiming: document.getElementById('nasalTiming').value,
+      mucusType: document.getElementById('mucusType').value,
+      nasalClues: getSelectedChips('nasalClueChips'),
+      triggers,
       relief: reliefActions,
       medTaken,
       medName: document.getElementById('medName').value.trim(),
@@ -210,7 +244,6 @@ function editEntry(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
 
-  // Include any custom triggers from this entry
   (item.triggers || []).forEach((t) => {
     if (!DEFAULT_TRIGGERS.includes(t) && !customTriggers.includes(t)) customTriggers.push(t);
   });
@@ -226,6 +259,9 @@ function editEntry(id) {
   document.getElementById('painLevel').value = item.pain;
   updatePainBadge(item.pain);
   document.getElementById('painSide').value = item.side;
+  document.getElementById('nasalSide').value = item.nasalSide || 'None';
+  document.getElementById('nasalTiming').value = item.nasalTiming || 'N/A';
+  document.getElementById('mucusType').value = item.mucusType || 'None / Dry';
   document.getElementById('medTaken').value = item.medTaken ? 'yes' : 'no';
   document.getElementById('medName').value = item.medName || '';
   document.getElementById('reliefResult').value = item.result;
@@ -233,6 +269,7 @@ function editEntry(id) {
   document.getElementById('entryNotes').value = item.notes || '';
 
   renderChips('symptomChips', DEFAULT_SYMPTOMS, item.symptoms || []);
+  renderChips('nasalClueChips', DEFAULT_NASAL_CLUES, item.nasalClues || [], 'nasal-chip');
   renderChips('triggerChips', [...DEFAULT_TRIGGERS, ...customTriggers], item.triggers || []);
   renderChips('reliefChips', DEFAULT_RELIEF, item.relief || []);
 
@@ -245,6 +282,47 @@ function deleteEntry(id) {
   saveEntries();
   renderHistory();
   showToast('Entry deleted');
+}
+
+// --- Routine Checklist ---
+function renderRoutine() {
+  const today = todayKey();
+  if (!routineState[today]) routineState[today] = {};
+  document.getElementById('routineDateLabel').textContent = today;
+
+  const renderGroup = (containerId, list) => {
+    const el = document.getElementById(containerId);
+    el.innerHTML = list.map((item) => {
+      const done = !!routineState[today][item.id];
+      return `
+        <div class="check-item ${done ? 'done' : ''}" onclick="toggleRoutineItem('${item.id}')">
+          <div class="check-box">${done ? '✓' : ''}</div>
+          <div>
+            <div class="check-title">${item.title}</div>
+            <div class="check-desc">${item.desc}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  renderGroup('routineDailyList', ROUTINE_ITEMS.daily);
+  renderGroup('routineNasalList', ROUTINE_ITEMS.nasal);
+  renderGroup('routineDriveList', ROUTINE_ITEMS.drive);
+
+  const allItems = [...ROUTINE_ITEMS.daily, ...ROUTINE_ITEMS.nasal, ...ROUTINE_ITEMS.drive];
+  const doneCount = allItems.filter((i) => routineState[today][i.id]).length;
+  const pct = Math.round((doneCount / allItems.length) * 100);
+  document.getElementById('routineProgressFill').style.width = `${pct}%`;
+  document.getElementById('routineProgressText').textContent = `${doneCount}/${allItems.length} (${pct}%)`;
+}
+
+function toggleRoutineItem(id) {
+  const today = todayKey();
+  if (!routineState[today]) routineState[today] = {};
+  routineState[today][id] = !routineState[today][id];
+  saveRoutine();
+  renderRoutine();
 }
 
 // --- Dashboard ---
@@ -261,7 +339,6 @@ function renderDashboard() {
   const filtered = filterByRange(entries, activeRange);
   const last30 = filterByRange(entries, '30');
 
-  // KPIs
   document.getElementById('kpiTotal').textContent = filtered.length;
   document.getElementById('kpiFreqSub').textContent = activeRange === 'all' ? 'All recorded' : `Last ${activeRange} days`;
 
@@ -269,17 +346,15 @@ function renderDashboard() {
     const avgPain = (filtered.reduce((s, e) => s + e.pain, 0) / filtered.length).toFixed(1);
     document.getElementById('kpiPain').textContent = `${avgPain}/10`;
 
-    const durItems = filtered.filter((e) => e.duration > 0);
-    const avgDur = durItems.length ? (durItems.reduce((s, e) => s + e.duration, 0) / durItems.length).toFixed(1) : '—';
-    document.getElementById('kpiDuration').textContent = avgDur === '—' ? '—' : `${avgDur}h`;
+    const nasalLinked = filtered.filter((e) => e.nasalSide && e.nasalSide !== 'None').length;
+    const nasalPct = Math.round((nasalLinked / filtered.length) * 100);
+    document.getElementById('kpiNasalPct').textContent = `${nasalPct}%`;
   } else {
     document.getElementById('kpiPain').textContent = '—';
-    document.getElementById('kpiDuration').textContent = '—';
+    document.getElementById('kpiNasalPct').textContent = '—';
   }
 
-  // Unique medication days in last 30 days
-  const medDaySet = new Set(last30.filter((e) => e.medTaken).map((e) => e.date));
-  const medDays = medDaySet.size;
+  const medDays = new Set(last30.filter((e) => e.medTaken).map((e) => e.date)).size;
   const medEl = document.getElementById('kpiMedDays');
   medEl.textContent = medDays;
   medEl.className = 'kpi-value ' + (medDays >= 10 ? 'kpi-danger' : medDays >= 7 ? 'kpi-warn' : 'kpi-good');
@@ -287,12 +362,13 @@ function renderDashboard() {
   const alertBox = document.getElementById('medOveruseAlert');
   if (medDays >= 8) {
     alertBox.style.display = 'block';
-    alertBox.textContent = `Heads up: You logged acute painkiller/medication use on ${medDays} days in the last 30 days. Frequent use (often 8–10+ days/month) can contribute to rebound headaches—worth mentioning at a doctor visit.`;
+    alertBox.textContent = `Heads up: You logged acute painkiller/medication use on ${medDays} days in the last 30 days. Frequent use (8–10+ days/month) can cause rebound headaches—worth reviewing with a doctor.`;
   } else {
     alertBox.style.display = 'none';
   }
 
   renderMonthlyChart();
+  renderNasalChart(filtered);
   renderTriggerChart(filtered);
   renderReliefChart(filtered);
   renderTimeChart(filtered);
@@ -310,7 +386,6 @@ function renderMonthlyChart() {
     const medDays = new Set(monthEntries.filter((e) => e.medTaken).map((e) => e.date)).size;
     months.push({ label, count: monthEntries.length, medDays });
   }
-
   const maxVal = Math.max(1, ...months.map((m) => Math.max(m.count, m.medDays)));
   container.innerHTML = months.map((m) => {
     const hAttacks = Math.round((m.count / maxVal) * 95);
@@ -319,8 +394,8 @@ function renderMonthlyChart() {
       <div class="month-col">
         <div class="month-val">${m.count}</div>
         <div class="month-bars">
-          <div class="m-bar attacks" style="height:${Math.max(3, hAttacks)}px" title="${m.count} attacks"></div>
-          <div class="m-bar meds" style="height:${Math.max(3, hMeds)}px" title="${m.medDays} med days"></div>
+          <div class="m-bar attacks" style="height:${Math.max(3, hAttacks)}px"></div>
+          <div class="m-bar meds" style="height:${Math.max(3, hMeds)}px"></div>
         </div>
         <div class="month-lbl">${m.label}</div>
       </div>
@@ -328,19 +403,44 @@ function renderMonthlyChart() {
   }).join('');
 }
 
-function renderTriggerChart(list) {
-  const container = document.getElementById('triggerChart');
-  if (!list.length) {
-    container.innerHTML = '<div class="empty-state">Log a few episodes to see your top trigger patterns.</div>';
+function renderNasalChart(list) {
+  const container = document.getElementById('nasalChart');
+  const nasalEntries = list.filter((e) => e.nasalSide && e.nasalSide !== 'None');
+  if (!nasalEntries.length) {
+    container.innerHTML = '<div class="empty-state">No nasal blockage episodes logged yet in this period.</div>';
     return;
   }
+  const sideCounts = {};
+  const mucusCounts = {};
+  nasalEntries.forEach((e) => {
+    sideCounts[e.nasalSide] = (sideCounts[e.nasalSide] || 0) + 1;
+    if (e.mucusType && e.mucusType !== 'None / Dry') {
+      mucusCounts[e.mucusType] = (mucusCounts[e.mucusType] || 0) + 1;
+    }
+  });
+  const sideHtml = Object.entries(sideCounts).sort((a, b) => b[1] - a[1]).map(([name, count]) => {
+    const pct = Math.round((count / nasalEntries.length) * 100);
+    return `
+      <div class="bar-row">
+        <div class="bar-meta"><span>👃 ${name}</span><span>${count} (${pct}%)</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--cyan);"></div></div>
+      </div>
+    `;
+  }).join('');
+
+  const mucusTop = Object.entries(mucusCounts).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<span class="tag nasal">${k}: ${v}</span>`).join('');
+
+  container.innerHTML = sideHtml + (mucusTop ? `<div class="tag-list" style="margin-top:10px;">${mucusTop}</div>` : '');
+}
+
+function renderTriggerChart(list) {
+  const container = document.getElementById('triggerChart');
+  if (!list.length) { container.innerHTML = '<div class="empty-state">Log a few episodes to see top triggers.</div>'; return; }
   const counts = {};
   list.forEach((e) => (e.triggers || []).forEach((t) => { counts[t] = (counts[t] || 0) + 1; }));
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  if (!sorted.length) {
-    container.innerHTML = '<div class="empty-state">No triggers tagged yet.</div>';
-    return;
-  }
+  if (!sorted.length) { container.innerHTML = '<div class="empty-state">No triggers tagged yet.</div>'; return; }
   container.innerHTML = sorted.map(([name, count]) => {
     const pct = Math.round((count / list.length) * 100);
     return `
@@ -354,10 +454,7 @@ function renderTriggerChart(list) {
 
 function renderReliefChart(list) {
   const container = document.getElementById('reliefChart');
-  if (!list.length) {
-    container.innerHTML = '<div class="empty-state">No relief data yet.</div>';
-    return;
-  }
+  if (!list.length) { container.innerHTML = '<div class="empty-state">No relief data yet.</div>'; return; }
   const stats = {};
   list.forEach((e) => {
     const helped = e.result === 'Helped Completely' || e.result === 'Partial Relief';
@@ -369,13 +466,8 @@ function renderReliefChart(list) {
   });
   const sorted = Object.entries(stats)
     .map(([name, s]) => ({ name, total: s.total, rate: Math.round((s.helped / s.total) * 100) }))
-    .sort((a, b) => b.rate - a.rate || b.total - a.total)
-    .slice(0, 5);
-
-  if (!sorted.length) {
-    container.innerHTML = '<div class="empty-state">Tag what you tried to see what works best.</div>';
-    return;
-  }
+    .sort((a, b) => b.rate - a.rate || b.total - a.total).slice(0, 5);
+  if (!sorted.length) { container.innerHTML = '<div class="empty-state">Tag what you tried to see what works best.</div>'; return; }
   container.innerHTML = sorted.map((item) => `
     <div class="bar-row">
       <div class="bar-meta"><span>${item.name} (${item.total}x)</span><span>${item.rate}% helped</span></div>
@@ -386,15 +478,10 @@ function renderReliefChart(list) {
 
 function renderTimeChart(list) {
   const container = document.getElementById('timeChart');
-  if (!list.length) {
-    container.innerHTML = '<div class="empty-state">No timing data yet.</div>';
-    return;
-  }
+  if (!list.length) { container.innerHTML = '<div class="empty-state">No timing data yet.</div>'; return; }
   const buckets = {
-    'Morning (5 AM – 12 PM)': 0,
-    'Afternoon (12 PM – 5 PM)': 0,
-    'Evening (5 PM – 10 PM)': 0,
-    'Night (10 PM – 5 AM)': 0
+    'Morning (5 AM – 12 PM)': 0, 'Afternoon (12 PM – 5 PM)': 0,
+    'Evening (5 PM – 10 PM)': 0, 'Night (10 PM – 5 AM)': 0
   };
   list.forEach((e) => {
     const hr = parseInt((e.time || '12:00').split(':')[0], 10);
@@ -426,8 +513,8 @@ function renderHistory() {
     if (sev === 'severe' && e.pain < 7) return false;
     if (query) {
       const hay = [
-        e.date, e.side, e.medName, e.notes, e.result,
-        ...(e.triggers || []), ...(e.symptoms || []), ...(e.relief || [])
+        e.date, e.side, e.nasalSide, e.nasalTiming, e.mucusType, e.medName, e.notes, e.result,
+        ...(e.triggers || []), ...(e.symptoms || []), ...(e.nasalClues || []), ...(e.relief || [])
       ].join(' ').toLowerCase();
       if (!hay.includes(query)) return false;
     }
@@ -435,13 +522,16 @@ function renderHistory() {
   });
 
   if (!filtered.length) {
-    container.innerHTML = '<div class="card empty-state">No matching episodes found. Tap ➕ Log to record an attack or load sample data in ⚙️ Data.</div>';
+    container.innerHTML = '<div class="card empty-state">No matching episodes found. Tap ➕ Log to record one or load sample data in ⚙️ Data.</div>';
     return;
   }
 
   container.innerHTML = filtered.map((e) => {
     const painColor = e.pain >= 7 ? '#f87171' : e.pain >= 4 ? '#fbbf24' : '#34d399';
     const painBg = e.pain >= 7 ? 'rgba(248,113,113,0.18)' : e.pain >= 4 ? 'rgba(251,191,36,0.18)' : 'rgba(52,211,153,0.18)';
+    const nasalTag = e.nasalSide && e.nasalSide !== 'None'
+      ? `<span class="tag nasal">👃 ${e.nasalSide}${e.nasalTiming && e.nasalTiming !== 'N/A' ? ' • ' + e.nasalTiming : ''}${e.mucusType && e.mucusType !== 'None / Dry' ? ' • ' + e.mucusType : ''}</span>`
+      : '';
     return `
       <div class="entry-card">
         <div class="entry-top">
@@ -451,6 +541,7 @@ function renderHistory() {
           </div>
           <span class="pain-badge" style="background:${painBg};color:${painColor};">${e.pain}/10</span>
         </div>
+        ${nasalTag ? `<div class="tag-list">${nasalTag}${(e.nasalClues || []).map((c) => `<span class="tag nasal">${c}</span>`).join('')}</div>` : ''}
         ${(e.triggers || []).length ? `<div class="tag-list">${e.triggers.map((t) => `<span class="tag trigger">⚡ ${t}</span>`).join('')}</div>` : ''}
         ${(e.symptoms || []).length ? `<div class="tag-list">${e.symptoms.map((s) => `<span class="tag">${s}</span>`).join('')}</div>` : ''}
         ${(e.relief || []).length ? `<div class="tag-list">${e.relief.map((r) => `<span class="tag relief">✓ ${r}</span>`).join('')}</div>` : ''}
@@ -465,41 +556,52 @@ function renderHistory() {
   }).join('');
 }
 
-// --- Doctor Summary & Backup ---
+// --- Doctor / ENT Summary & Export ---
 function renderDoctorSummary() {
   const recent = filterByRange(entries, '90');
   const pre = document.getElementById('doctorSummary');
-  if (!recent.length) {
-    pre.textContent = 'No episodes logged in the last 90 days yet.';
-    return;
-  }
+  if (!recent.length) { pre.textContent = 'No episodes logged in the last 90 days yet.'; return; }
+
   const avgPain = (recent.reduce((s, e) => s + e.pain, 0) / recent.length).toFixed(1);
   const durItems = recent.filter((e) => e.duration > 0);
   const avgDur = durItems.length ? (durItems.reduce((s, e) => s + e.duration, 0) / durItems.length).toFixed(1) : 'N/A';
   const medDays30 = new Set(filterByRange(entries, '30').filter((e) => e.medTaken).map((e) => e.date)).size;
 
+  const nasalItems = recent.filter((e) => e.nasalSide && e.nasalSide !== 'None');
+  const nasalPct = Math.round((nasalItems.length / recent.length) * 100);
+  const nasalPatterns = {};
+  const mucusPatterns = {};
+  nasalItems.forEach((e) => {
+    nasalPatterns[e.nasalSide] = (nasalPatterns[e.nasalSide] || 0) + 1;
+    if (e.mucusType && e.mucusType !== 'None / Dry') mucusPatterns[e.mucusType] = (mucusPatterns[e.mucusType] || 0) + 1;
+  });
+  const topNasal = Object.entries(nasalPatterns).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`).join(', ') || 'None';
+  const topMucus = Object.entries(mucusPatterns).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`).join(', ') || 'None / Dry';
+
   const tCounts = {};
   recent.forEach((e) => (e.triggers || []).forEach((t) => { tCounts[t] = (tCounts[t] || 0) + 1; }));
-  const topTriggers = Object.entries(tCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} (${v})`).join(', ') || 'None recorded';
+  const topTriggers = Object.entries(tCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} (${v})`).join(', ') || 'None';
 
   const rCounts = {};
   recent.filter((e) => e.result === 'Helped Completely' || e.result === 'Partial Relief')
     .forEach((e) => (e.relief || []).forEach((r) => { rCounts[r] = (rCounts[r] || 0) + 1; }));
-  const topRelief = Object.entries(rCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} (${v})`).join(', ') || 'None recorded';
+  const topRelief = Object.entries(rCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} (${v})`).join(', ') || 'None';
 
   pre.textContent =
-`MIGRAINE LOG SUMMARY (Last 90 Days)
-Generated: ${new Date().toISOString().slice(0, 10)}
+`MIGRAINE & NASAL LOG SUMMARY (Last 90 Days)
+Generated: ${todayKey()}
 ----------------------------------------
 • Total Episodes: ${recent.length}
-• Average Severity: ${avgPain} / 10
-• Average Duration: ${avgDur} hours
+• Average Severity: ${avgPain} / 10 | Avg Duration: ${avgDur} hrs
 • Acute Medication Days (Last 30d): ${medDays30}
+• Nasal Blockage Present: ${nasalItems.length}/${recent.length} (${nasalPct}%)
+• Blockage Pattern: ${topNasal}
+• Mucus Type: ${topMucus}
 • Top Triggers: ${topTriggers}
 • Most Helpful Measures: ${topRelief}
 
 Recent Episodes:
-` + recent.slice(0, 5).map((e) => `- ${e.date} ${e.time}: ${e.pain}/10 (${e.side}, ${e.duration || '?'}h) | Triggers: ${(e.triggers || []).join(', ') || '-'} | Result: ${e.result}`).join('\n');
+` + recent.slice(0, 5).map((e) => `- ${e.date} ${e.time}: ${e.pain}/10 (${e.side}) | Nose: ${e.nasalSide || 'None'} (${e.mucusType || 'Dry'}) | Result: ${e.result}`).join('\n');
 }
 
 function downloadFile(filename, content, mime) {
@@ -515,32 +617,30 @@ function downloadFile(filename, content, mime) {
 function initDataTools() {
   document.getElementById('copySummaryBtn').addEventListener('click', async () => {
     const txt = document.getElementById('doctorSummary').textContent;
-    try {
-      await navigator.clipboard.writeText(txt);
-      showToast('Summary copied to clipboard');
-    } catch {
-      showToast('Copy failed — select text manually');
-    }
+    try { await navigator.clipboard.writeText(txt); showToast('Summary copied'); }
+    catch { showToast('Copy failed — select text manually'); }
   });
 
   document.getElementById('exportCsvBtn').addEventListener('click', () => {
     if (!entries.length) return showToast('No data to export');
-    const headers = ['Date', 'Start Time', 'Duration (hrs)', 'Pain (1-10)', 'Side', 'Symptoms', 'Triggers', 'Relief Actions', 'Med Taken', 'Med Details', 'Result', 'Relief Time (hrs)', 'Notes'];
+    const headers = ['Date', 'Start Time', 'Duration (hrs)', 'Pain (1-10)', 'Pain Side', 'Nasal Side', 'Nasal Timing', 'Mucus Type', 'Sinus Clues', 'Symptoms', 'Triggers', 'Relief Actions', 'Med Taken', 'Med Details', 'Result', 'Relief Time (hrs)', 'Notes'];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = entries.map((e) => [
       e.date, e.time, e.duration, e.pain, e.side,
+      e.nasalSide || 'None', e.nasalTiming || 'N/A', e.mucusType || 'None / Dry',
+      (e.nasalClues || []).join('; '),
       (e.symptoms || []).join('; '),
       (e.triggers || []).join('; '),
       (e.relief || []).join('; '),
       e.medTaken ? 'Yes' : 'No',
       e.medName, e.result, e.reliefTime, e.notes
     ].map(esc).join(','));
-    downloadFile(`migraine-log-${new Date().toISOString().slice(0, 10)}.csv`, [headers.join(','), ...rows].join('\n'), 'text/csv');
+    downloadFile(`migraine-nasal-log-${todayKey()}.csv`, [headers.join(','), ...rows].join('\n'), 'text/csv');
     showToast('CSV exported');
   });
 
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
-    downloadFile(`migraine-log-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(entries, null, 2), 'application/json');
+    downloadFile(`migraine-log-backup-${todayKey()}.json`, JSON.stringify({ entries, routineState }, null, 2), 'application/json');
     showToast('JSON backup saved');
   });
 
@@ -551,8 +651,14 @@ function initDataTools() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        if (!Array.isArray(parsed)) throw new Error('Invalid format');
-        entries = parsed;
+        if (Array.isArray(parsed)) {
+          entries = parsed;
+        } else if (parsed && Array.isArray(parsed.entries)) {
+          entries = parsed.entries;
+          if (parsed.routineState) { routineState = parsed.routineState; saveRoutine(); }
+        } else {
+          throw new Error('Invalid format');
+        }
         saveEntries();
         renderDashboard();
         renderDoctorSummary();
@@ -567,43 +673,37 @@ function initDataTools() {
 
   document.getElementById('loadSampleBtn').addEventListener('click', () => {
     const today = new Date();
-    const daysAgo = (n) => {
-      const d = new Date(today);
-      d.setDate(d.getDate() - n);
-      return d.toISOString().slice(0, 10);
-    };
+    const daysAgo = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
     entries = [
       {
         id: 'sample-1', date: daysAgo(1), time: '17:30', duration: 4, pain: 7,
         side: 'Right Temple', symptoms: ['Light Sensitivity', 'Throbbing Pain', 'Eye Strain'],
-        triggers: ['Sun / Glare', 'Long Drive', 'Dehydration'],
-        relief: ['Dark Quiet Room', 'ORS / Electrolytes', 'Painkiller (OTC)'],
+        nasalSide: 'Switching / Alternating', nasalTiming: 'Daytime / AC / Dust', mucusType: 'Clear & Watery',
+        nasalClues: ['Clears After Steam/Saline'],
+        triggers: ['Sun / Glare', 'Long Drive', 'Dehydration', 'Nasal Blockage'],
+        relief: ['Dark Quiet Room', 'ORS / Electrolytes', 'Saline Rinse / Steam', 'Painkiller (OTC)'],
         medTaken: true, medName: 'OTC painkiller 6:00 PM', result: 'Helped Completely', reliefTime: 1.5,
-        notes: 'Long afternoon drive in bright sun; eased after electrolytes and dark room.'
+        notes: 'Long drive in bright sun + car AC congestion.'
       },
       {
-        id: 'sample-2', date: daysAgo(9), time: '14:15', duration: 3, pain: 6,
-        side: 'Forehead / Eyes', symptoms: ['Light Sensitivity', 'Neck Stiffness'],
-        triggers: ['Screen Time', 'Skipped Meal', 'Neck Tension'],
-        relief: ['Water', 'Dark Quiet Room', 'Neck Stretch'],
-        medTaken: false, medName: '', result: 'Partial Relief', reliefTime: 2,
-        notes: 'Back-to-back laptop work without lunch.'
-      },
-      {
-        id: 'sample-3', date: daysAgo(19), time: '09:00', duration: 5, pain: 8,
-        side: 'Left Temple', symptoms: ['Light Sensitivity', 'Sound Sensitivity', 'Nausea'],
-        triggers: ['Poor Sleep', 'Stress / Let-down', 'Caffeine Shift'],
-        relief: ['Dark Quiet Room', 'Cold Compress', 'Sleep / Nap', 'Painkiller (OTC)'],
-        medTaken: true, medName: 'OTC painkiller 9:30 AM', result: 'Helped Completely', reliefTime: 2,
-        notes: 'Weekend morning after late Friday night.'
-      },
-      {
-        id: 'sample-4', date: daysAgo(38), time: '18:00', duration: 2.5, pain: 5,
-        side: 'Right Temple', symptoms: ['Eye Strain', 'Throbbing Pain'],
-        triggers: ['Sun / Glare', 'Heat / Weather', 'Dehydration'],
-        relief: ['ORS / Electrolytes', 'Cold Compress'],
+        id: 'sample-2', date: daysAgo(6), time: '07:15', duration: 2.5, pain: 6,
+        side: 'Forehead / Eyes', symptoms: ['Neck Stiffness', 'Eye Strain'],
+        nasalSide: 'Switching / Alternating', nasalTiming: 'Morning (Clears When Up)', mucusType: 'Post-Nasal Drip (Throat)',
+        nasalClues: ['Clears Once Upright', 'Dry Mouth on Waking', 'Worse Bending Forward'],
+        triggers: ['Nasal Blockage', 'Poor Sleep', 'Dust / AC Air'],
+        relief: ['Saline Rinse / Steam', 'Water'],
         medTaken: false, medName: '', result: 'Helped Completely', reliefTime: 1,
-        notes: 'Caught it early with cold compress and ORS.'
+        notes: 'Right nostril blocked overnight; cleared after getting up and warm steam.'
+      },
+      {
+        id: 'sample-3', date: daysAgo(15), time: '14:00', duration: 3, pain: 6,
+        side: 'Cheeks / Sinus Pressure', symptoms: ['Light Sensitivity', 'Throbbing Pain'],
+        nasalSide: 'Both Blocked', nasalTiming: 'Daytime / AC / Dust', mucusType: 'Thick / Yellow-Green',
+        nasalClues: ['Worse Bending Forward', 'Sneezing / Itchy Nose'],
+        triggers: ['Nasal Blockage', 'Skipped Meal', 'Screen Time'],
+        relief: ['Saline Rinse / Steam', 'Dark Quiet Room', 'Painkiller (OTC)'],
+        medTaken: true, medName: 'OTC painkiller 2:30 PM', result: 'Partial Relief', reliefTime: 2,
+        notes: 'Heavy sinus pressure when both nostrils blocked.'
       }
     ];
     saveEntries();
@@ -623,7 +723,6 @@ function initDataTools() {
   });
 }
 
-// --- Range Filter & Search ---
 function initFilters() {
   document.querySelectorAll('#rangeFilter .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -633,19 +732,16 @@ function initFilters() {
       renderDashboard();
     });
   });
-
   document.getElementById('searchHistory').addEventListener('input', renderHistory);
   document.getElementById('filterSeverity').addEventListener('change', renderHistory);
 }
 
-// --- PWA Service Worker ---
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 
-// --- Boot ---
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initNav();
@@ -653,4 +749,5 @@ document.addEventListener('DOMContentLoaded', () => {
   initFilters();
   initDataTools();
   renderDashboard();
+  renderRoutine();
 });

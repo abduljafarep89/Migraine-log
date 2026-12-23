@@ -1,7 +1,7 @@
 {
-  "name": "MigraineLog \u2014 Trigger & Relief Tracker",
+  "name": "MigraineLog \u2014 Trigger, Sinus & Routine Tracker",
   "short_name": "MigraineLog",
-  "description": "Private, offline-first migraine diary and trigger analytics dashboard.",
+  "description": "Private, offline-first migraine, nasal/sinus blockage, and daily prevention routine tracker.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
