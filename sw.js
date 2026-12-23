@@ -1,4 +1,4 @@
-const CACHE_NAME = 'migrainelog-v2';
+const CACHE_NAME = 'migrainelog-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,10 +6,9 @@ const ASSETS = [
   './app.js',
   './manifest.json',
   './favicon.ico',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
